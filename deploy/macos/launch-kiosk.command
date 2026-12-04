@@ -39,7 +39,9 @@ if [ "$WINDOWED" = "1" ]; then
   RUNNER=()
 fi
 
-exec "${RUNNER[@]}" "$CHROME" \
+# ${arr[@]+...} because macOS ships bash 3.2, where expanding an empty array
+# under `set -u` is an "unbound variable" error -- which is the windowed case.
+exec ${RUNNER[@]+"${RUNNER[@]}"} "$CHROME" \
   --app="$URL" \
   "${MODE[@]}" \
   --user-data-dir="$PROFILE" \

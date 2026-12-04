@@ -37,6 +37,13 @@ deploy/macos/install.sh
 Launchpad and can be dragged to the Dock. Requires Node and Google Chrome (or
 Chromium/Brave/Edge) in `/Applications`.
 
+The installer copies the built runtime to
+`~/Library/Application Support/LyricRoom` and the app runs from there, not from
+this checkout: macOS refuses an unsigned app access to `~/Documents`,
+`~/Desktop` and `~/Downloads`, which is where a checkout usually lives. So
+after changing code, re-run `npm run build && deploy/macos/install.sh` to
+update the installed app.
+
 The first time it runs, macOS asks whether it may control Spotify or Music.
 That prompt is how the now-playing data gets read at all — decline it and the
 screen stays empty. If you miss it: System Settings → Privacy & Security →

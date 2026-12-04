@@ -49,8 +49,8 @@ set out to {}
 if application "Spotify" is running then
   try
     tell application "Spotify"
-      set st to player state as text
-      if st is not "stopped" then
+      set pstate to player state as text
+      if pstate is not "stopped" then
         set pos to player position
         set tr to current track
         set dur to duration of tr
@@ -58,29 +58,33 @@ if application "Spotify" is running then
         try
           set au to artwork url of tr
         end try
-        set row to "Spotify" & tab & st & tab & (pos as text) & tab & (id of tr as text) ¬
+        set row to "Spotify" & tab & pstate & tab & (pos as text) & tab & (id of tr as text) ¬
           & tab & (dur as text) & tab & my clean(artist of tr) & tab & my clean(name of tr) ¬
           & tab & my clean(album of tr) & tab & my clean(au)
         set end of out to row
       end if
     end tell
+  on error errMsg number errNum
+    set end of out to "ERROR" & tab & "Spotify" & tab & (errNum as text) & tab & my clean(errMsg)
   end try
 end if
 
 if application "Music" is running then
   try
     tell application "Music"
-      set st to player state as text
-      if st is not "stopped" then
+      set pstate to player state as text
+      if pstate is not "stopped" then
         set pos to player position
         set tr to current track
         set dur to duration of tr
-        set row to "Music" & tab & st & tab & (pos as text) & tab & (persistent ID of tr as text) ¬
+        set row to "Music" & tab & pstate & tab & (pos as text) & tab & (persistent ID of tr as text) ¬
           & tab & (dur as text) & tab & my clean(artist of tr) & tab & my clean(name of tr) ¬
           & tab & my clean(album of tr) & tab & ""
         set end of out to row
       end if
     end tell
+  on error errMsg number errNum
+    set end of out to "ERROR" & tab & "Music" & tab & (errNum as text) & tab & my clean(errMsg)
   end try
 end if
 
@@ -177,6 +181,7 @@ export class MacAdapter implements PlayerAdapter {
   private listeners: ((s: PlayerState) => void)[] = [];
   private state: PlayerState = { track: null, anchor: makeAnchor(0, 'stopped') };
   private activePlayer: MacRow['player'] | null = null;
+  private reported = new Set<string>();
 
   onState(listener: (s: PlayerState) => void): void {
     this.listeners.push(listener);
@@ -216,17 +221,40 @@ export class MacAdapter implements PlayerAdapter {
     }
   }
 
+  /**
+   * A player that is running but cannot be read is the one failure a user can
+   * fix, and it used to look identical to "nothing is playing". Say it once
+   * per distinct error rather than once per poll.
+   */
+  private reportError(line: string): void {
+    if (this.reported.has(line)) return;
+    this.reported.add(line);
+    const [, app = '?', num = '?', msg = ''] = line.split('\t');
+    const hint =
+      num === '-1743'
+        ? ' -- macOS Automation permission is denied. Allow it in System Settings > Privacy & Security > Automation.'
+        : '';
+    console.error(`[lyricroom] cannot read ${app} (${num}): ${msg}${hint}`);
+  }
+
   private async pollOnce(): Promise<void> {
     if (this.stopped) return;
     let rows: MacRow[] = [];
     try {
       const { stdout } = await execFileP('osascript', ['-e', SCRIPT], { timeout: 5000 });
+      for (const line of stdout.split('\n')) {
+        if (line.startsWith('ERROR\t')) this.reportError(line);
+      }
       rows = stdout
         .split('\n')
         .map((l) => parseRow(l))
         .filter((r): r is MacRow => r !== null);
-    } catch {
-      // Neither app running, or the automation permission was declined.
+    } catch (err) {
+      // osascript itself failed or timed out. A timeout is usually the
+      // Automation permission prompt sitting unanswered on screen.
+      const e = err as { killed?: boolean; code?: unknown; stderr?: string; message?: string };
+      const why = e.killed ? 'timed out' : String(e.stderr || e.message || e.code).trim();
+      this.reportError(`ERROR\tosascript\t${e.killed ? 'timeout' : String(e.code)}\t${why}`);
       rows = [];
     }
     this.recompute(rows);

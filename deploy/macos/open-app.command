@@ -12,7 +12,14 @@ STATE_DIR="$HOME/Library/Logs/lyricroom"
 mkdir -p "$STATE_DIR"
 
 NODE=""
-for candidate in /opt/homebrew/bin/node /usr/local/bin/node "$(command -v node 2>/dev/null || true)"; do
+# LaunchServices gives us a bare PATH, so `command -v node` only finds node when
+# this is run from a terminal. Check the usual install locations, then ask a
+# login shell, which is where version managers (nvm, fnm, volta, mise) live.
+for candidate in \
+  /opt/homebrew/bin/node /usr/local/bin/node \
+  "$HOME/.local/bin/node" "$HOME/.volta/bin/node" \
+  "$(command -v node 2>/dev/null || true)" \
+  "$("${SHELL:-/bin/zsh}" -lic 'command -v node' 2>/dev/null | tail -n 1 || true)"; do
   if [ -n "$candidate" ] && [ -x "$candidate" ]; then NODE="$candidate"; break; fi
 done
 if [ -z "$NODE" ]; then
