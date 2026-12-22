@@ -120,7 +120,14 @@ export interface BackdropLook {
 export const DEFAULT_BACKDROP_LOOK: BackdropLook = { flow: 1, scale: 1, lightX: 0.22, lightY: 0.3, streak: 1, grain: 0.05, bloom: 1, bodies: 1, offsetX: 0, offsetY: 0 };
 
 const FADE_MS = 1200;
-const MAX_FIELD_FPS = 30;
+/** The field is tiny (<= 320x180), so it can afford every frame; at 30 the
+ *  moving cover visibly stepped under 60 fps type. */
+const MAX_FIELD_FPS = 60;
+/** Energy reaches the picture through this time constant. Raw energy kicks on
+ *  every word onset, and a frame-sized image that zooms on each kick jitters. */
+const ENERGY_TAU_MS = 900;
+/** The type-safe zone glides to each new phrase instead of jumping at the cut. */
+const FOCUS_TAU_MS = 320;
 const FIELD_DIV = 6;
 const FIELD_MAX_PX = 320 * 180;
 const ART_SIZE = 128;
@@ -511,6 +518,9 @@ export function createBackdrop(gl: WebGL2RenderingContext, options: BackdropOpti
   let fadeStart = -1; // performance.now() of the last setTrack; -1 = no fade running
   let letterbox = options.letterbox ?? 0;
   let extW = 0.7, extH = 0.5;
+  // Eased copies of what the caller passes; NaN until the first draw, which snaps.
+  let eS = NaN, fxS = 0.5, fyS = 0.5, ewS = 0.7, ehS = 0.5;
+  let smoothWall = 0;
 
   // Field re-render gating.
   let lastRenderWall = -Infinity;
@@ -699,9 +709,25 @@ export function createBackdrop(gl: WebGL2RenderingContext, options: BackdropOpti
     else phase += Math.min(0.1, Math.max(0, timeSec - phaseT)) * lookC.flow;
     phaseT = timeSec;
 
+    // Ease energy, focus and extent (wall clock). A pinned frame converges on
+    // the same picture every time, since its inputs do not change.
+    const e01 = Math.min(1, Math.max(0, energy));
+    if (eS !== eS) {
+      eS = e01; fxS = focusX; fyS = focusY; ewS = extW; ehS = extH;
+    } else {
+      const dt = Math.min(250, Math.max(0, now - smoothWall));
+      const ke = 1 - Math.exp(-dt / ENERGY_TAU_MS), kf = 1 - Math.exp(-dt / FOCUS_TAU_MS);
+      eS += (e01 - eS) * ke;
+      fxS += (focusX - fxS) * kf; fyS += (focusY - fyS) * kf;
+      ewS += (extW - ewS) * kf; ehS += (extH - ehS) * kf;
+    }
+    smoothWall = now;
+    energy = eS; focusX = fxS; focusY = fyS;
+
     const fading = fadeStart >= 0;
     const changed = dirty || fading || easing || timeSec !== lastT || Math.abs(energy - lastE) > 1e-3 ||
-      Math.abs(focusX - lastFx) > 1e-4 || Math.abs(focusY - lastFy) > 1e-4;
+      Math.abs(focusX - lastFx) > 1e-4 || Math.abs(focusY - lastFy) > 1e-4 ||
+      Math.abs(ewS - extW) > 1e-4 || Math.abs(ehS - extH) > 1e-4;
     if (changed && (dirty || now - lastRenderWall >= 1000 / MAX_FIELD_FPS - 2)) {
       const mixB = fadeMix(now);
       for (let i = 0; i < 3; i++) baseNow[i] = baseA[i]! + (baseB[i]! - baseA[i]!) * mixB;
@@ -718,7 +744,7 @@ export function createBackdrop(gl: WebGL2RenderingContext, options: BackdropOpti
       gl.uniform4f(uField.lk, lookC.scale, lookC.lightX, 1 - lookC.lightY, lookC.streak);
       gl.uniform4f(uField.lk2, lookC.bodies, lookC.bloom, lookC.offsetX, lookC.offsetY);
       gl.uniform2f(uField.focus, focusX, focusY);
-      gl.uniform2f(uField.ext, extW, extH);
+      gl.uniform2f(uField.ext, ewS, ehS);
       renderTo(field, fieldW, fieldH);
       lastRenderWall = now;
       lastT = timeSec; lastE = energy; lastFx = focusX; lastFy = focusY;

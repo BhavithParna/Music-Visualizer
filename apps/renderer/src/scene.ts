@@ -229,9 +229,11 @@ export class SceneBuilder {
     if (b.entrance === 'slam' && this.shake > 0) {
       const u = (t - b.inStart) / b.speed - 90;
       if (u > 0 && u < 700) {
-        const amp = 5 * k * this.shake * Math.exp(-u / 110);
-        C.ox += amp * Math.sin(u * 0.11);
-        C.oy += amp * 0.8 * Math.sin(u * 0.083 + 1);
+        // About 7 Hz: a thud that settles. At 17 Hz it aliased against the
+        // frame rate and read as the picture stuttering.
+        const amp = 3.5 * k * this.shake * Math.exp(-u / 130);
+        C.ox += amp * Math.sin(u * 0.045);
+        C.oy += amp * 0.8 * Math.sin(u * 0.034 + 1);
       }
     }
   }
@@ -322,7 +324,9 @@ export class SceneBuilder {
     }
     // Hold: the sung word lifts.
     W.lift = activeEnvelope(t, w.start, w.end);
-    W.dy -= 0.05 * p.size * W.lift;
+    // Small on purpose: at 5 % every word visibly hopped, and a fast verse
+    // turned into a row of words bouncing in turn.
+    W.dy -= 0.02 * p.size * W.lift;
   }
 
   private letterAt(P: PreparedPhrase, b: Beat, w: WordRec, l: LetterRec, t: number): void {
