@@ -176,5 +176,7 @@ export function parseTtml(
     level: hasWordTiming ? 'word' : 'line',
     lines,
     confidence: meta.confidence ?? (hasWordTiming ? 0.95 : 0.7),
+    // TTML spans are syllables; the absence of whitespace between them is the word boundary.
+    syllableTimed: true,
   });
 }

@@ -1,6 +1,6 @@
 import type { LyricDoc, LyricLine, LyricWord } from '@lyricroom/shared';
 import { ALLOW_KUGOU, LRCMUX_BASE } from '../../config.js';
-import { fetchText, qs } from '../http.js';
+import { fetchText, HttpError, logOnce, qs } from '../http.js';
 import { finalizeDoc } from '../normalize.js';
 import { parseLrc } from '../parse/lrc.js';
 import { queryVariants } from '../title.js';
@@ -45,7 +45,11 @@ export const lrcmuxProvider: Provider = {
         let body: string;
         try {
           body = await fetchText(url);
-        } catch {
+        } catch (err) {
+          // A 404 is a normal miss; anything else (timeout, 5xx, DNS) is worth one line.
+          if (!(err instanceof HttpError && err.status === 404)) {
+            logOnce(`lrcmux: ${err instanceof Error ? err.message : String(err)}`);
+          }
           continue;
         }
         let payload: MuxPayload;

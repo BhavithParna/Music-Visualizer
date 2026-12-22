@@ -1,0 +1,245 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>LyricRoom icon</title>
+<body style="margin:0;background:#333">
+<script>
+// The LyricRoom mark: a shattered holographic disc on dark glass. Drawn in code so
+// every size is rendered natively rather than scaled, and so it can be regenerated.
+// mode: 'app' (rounded tile with transparent margin, macOS grid), 'maskable'
+// (full-bleed, art inside the safe zone), 'tiny' (fewer, bolder shards for 16-48px).
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => ((s = (Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909)) >>> 0), (s ^= s >>> 16), (s >>> 0) / 4294967296);
+}
+
+function squircle(ctx, x, y, w, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, w, r);
+}
+
+// The intact disc, centred on 0,0 with outer radius R.
+function disc(ctx, R, tiny) {
+  const hub = R * 0.36, hole = R * 0.2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.arc(0, 0, hole, 0, Math.PI * 2, true);
+  ctx.clip('evenodd');
+
+  // Base: cool lilac metal.
+  let g = ctx.createRadialGradient(0, 0, hub, 0, 0, R);
+  g.addColorStop(0, '#b9a6f2');
+  g.addColorStop(0.55, '#8f7fe0');
+  g.addColorStop(1, '#6f63c9');
+  ctx.fillStyle = g;
+  ctx.fillRect(-R, -R, 2 * R, 2 * R);
+
+  // Diffraction: spectral wedges fanning from the centre, as on a real disc.
+  const fan = (start, stops, alpha, blend) => {
+    const c = ctx.createConicGradient(start, 0, 0);
+    for (const [o, col] of stops) c.addColorStop(o, col);
+    ctx.globalCompositeOperation = blend;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = c;
+    ctx.fillRect(-R, -R, 2 * R, 2 * R);
+  };
+  const T = 'rgba(0,0,0,0)';
+  fan(-2.2, [[0, T], [0.03, '#ff5a7a'], [0.07, '#ffb347'], [0.1, '#f8f36b'], [0.135, '#5df2a4'], [0.17, '#4fd8ff'], [0.21, '#7b6cff'], [0.26, T],
+             [0.5, T], [0.53, '#4fd8ff'], [0.57, '#6ef0c0'], [0.6, '#f8f36b'], [0.635, '#ff9a5a'], [0.67, '#ff5aa8'], [0.72, T], [1, T]], 0.82, 'source-over');
+  fan(0.6, [[0, T], [0.06, 'rgba(255,255,255,0.9)'], [0.12, T], [0.42, T], [0.5, 'rgba(255,220,250,0.75)'], [0.56, T], [0.8, T], [0.86, 'rgba(200,240,255,0.6)'], [0.92, T], [1, T]], 0.75, 'screen');
+  fan(1.9, [[0, T], [0.1, 'rgba(40,20,110,0.55)'], [0.22, T], [0.55, T], [0.68, 'rgba(60,20,120,0.45)'], [0.8, T], [1, T]], 1, 'multiply');
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+
+  // Fine concentric track sheen.
+  if (!tiny) {
+    ctx.globalCompositeOperation = 'overlay';
+    for (let i = 0; i < 26; i++) {
+      const r = hub + ((R - hub) * (i + 0.5)) / 26;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,40,0.10)';
+      ctx.lineWidth = (R - hub) / 52;
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // Clear plastic hub.
+  ctx.beginPath();
+  ctx.arc(0, 0, hub, 0, Math.PI * 2);
+  ctx.arc(0, 0, hole, 0, Math.PI * 2, true);
+  g = ctx.createLinearGradient(-hub, -hub, hub, hub);
+  g.addColorStop(0, 'rgba(235,230,255,0.80)');
+  g.addColorStop(0.5, 'rgba(120,110,190,0.55)');
+  g.addColorStop(1, 'rgba(225,235,255,0.75)');
+  ctx.fillStyle = g;
+  ctx.fill('evenodd');
+  ctx.lineWidth = R * 0.012;
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath(); ctx.arc(0, 0, hub, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.beginPath(); ctx.arc(0, 0, hole + R * 0.006, 0, Math.PI * 2); ctx.stroke();
+
+  // Rim light.
+  ctx.lineWidth = R * 0.022;
+  g = ctx.createLinearGradient(-R, -R, R, R);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.5, 'rgba(190,180,255,0.35)');
+  g.addColorStop(1, 'rgba(255,255,255,0.7)');
+  ctx.strokeStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, R - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+}
+
+function shattered(ctx, R, tiny) {
+  const rand = rng(tiny ? 77 : 20261204);
+  // Cracks radiate from an impact point off-centre; each is a jittered polyline
+  // shared by the two shards either side of it, so the pieces still fit.
+  const P = { x: R * 0.16, y: R * 0.05 };
+  const n = tiny ? 5 : 9;
+  const angles = [];
+  let a = -0.35;
+  for (let i = 0; i < n; i++) { angles.push(a); a += ((Math.PI * 2) / n) * (0.62 + rand() * 0.76); }
+  const scale = (Math.PI * 2) / (a + 0.35);
+  for (let i = 0; i < n; i++) angles[i] = -0.35 + (angles[i] + 0.35) * scale;
+  const cracks = angles.map((ang) => {
+    const pts = [{ x: P.x, y: P.y }];
+    const segs = 6;
+    for (let k = 1; k <= segs; k++) {
+      const d = (R * 2.6 * k) / segs;
+      const j = k === segs ? 0 : (rand() - 0.5) * 0.16;
+      pts.push({ x: P.x + Math.cos(ang + j) * d, y: P.y + Math.sin(ang + j) * d });
+    }
+    return pts;
+  });
+  const shards = [];
+  for (let i = 0; i < n; i++) {
+    const A = cracks[i], B = cracks[(i + 1) % n];
+    let span = angles[(i + 1) % n] - angles[i]; if (span <= 0) span += Math.PI * 2;
+    const mid = angles[i] + span / 2;
+    // Pieces on the lower right fly furthest: that is where it was hit.
+    const bias = 0.5 + 0.5 * Math.cos(mid - 0.2);
+    const push = R * (tiny ? 0.10 : 0.035 + 0.11 * bias * (0.5 + rand()));
+    shards.push({ A, B, mid, push, rot: (rand() - 0.5) * (tiny ? 0.12 : 0.16) * (0.4 + bias) });
+  }
+  const path = (s) => {
+    ctx.beginPath();
+    ctx.moveTo(s.A[0].x, s.A[0].y);
+    for (const p of s.A) ctx.lineTo(p.x, p.y);
+    for (let k = s.B.length - 1; k >= 0; k--) ctx.lineTo(s.B[k].x, s.B[k].y);
+    ctx.closePath();
+  };
+  for (const s of shards) {
+    ctx.save();
+    ctx.translate(Math.cos(s.mid) * s.push, Math.sin(s.mid) * s.push);
+    ctx.rotate(s.rot);
+    // soft contact shadow
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = R * 0.09;
+    ctx.shadowOffsetY = R * 0.04;
+    path(s); ctx.clip();
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.arc(0, 0, R * 0.2, 0, Math.PI * 2, true);
+    ctx.fillStyle = '#000'; ctx.fill('evenodd');
+    ctx.restore();
+    path(s); ctx.clip();
+    disc(ctx, R, tiny);
+    // bevel: bright glass edge along the fracture, only where there is disc
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.arc(0, 0, R * 0.2, 0, Math.PI * 2, true); ctx.clip('evenodd');
+    path(s);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = R * (tiny ? 0.05 : 0.026);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+    ctx.lineWidth = R * (tiny ? 0.02 : 0.008);
+    ctx.strokeStyle = 'rgba(70,50,150,0.6)';
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (tiny) return;
+  // Loose slivers thrown clear.
+  const flecks = [[1.08, -0.52, 0.11, 0.5], [1.2, -0.2, 0.08, 1.9], [1.14, 0.34, 0.12, 2.7], [-1.12, 0.38, 0.1, 4.0], [-0.86, 0.86, 0.08, 5.2], [0.9, 0.84, 0.07, 0.9], [-1.16, -0.2, 0.06, 3.1]];
+  for (const [fx, fy, fs, fr] of flecks) {
+    ctx.save();
+    ctx.translate(fx * R, fy * R);
+    ctx.rotate(fr);
+    const s = fs * R;
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = R * 0.05; ctx.shadowOffsetY = R * 0.02;
+    ctx.beginPath();
+    ctx.moveTo(-s * 1.5, s * 0.35); ctx.lineTo(s * 0.2, -s * 0.75); ctx.lineTo(s * 1.4, s * 0.1); ctx.lineTo(s * 0.1, s * 0.6); ctx.closePath();
+    const g = ctx.createLinearGradient(-s * 1.5, -s, s * 1.5, s);
+    const pal = [['#ff7aa8', '#ffd76b', '#6ef0c0'], ['#8f7fe0', '#4fd8ff', '#c9b8ff'], ['#7b6cff', '#ff5aa8', '#ffb347']][Math.floor(fr * 7) % 3];
+    g.addColorStop(0, pal[0]); g.addColorStop(0.5, pal[1]); g.addColorStop(1, pal[2]);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = R * 0.012; ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function draw(size, mode) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const tiny = mode === 'tiny';
+  const full = mode === 'maskable';
+  // macOS grid: 824/1024 tile with a 100px margin for the shadow.
+  const tile = full ? size : size * (tiny ? 0.92 : 824 / 1024);
+  const off = (size - tile) / 2;
+  const rad = full ? 0 : tile * 0.2237;
+
+  if (!full) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = size * 0.03;
+    ctx.shadowOffsetY = size * 0.012;
+    squircle(ctx, off, off, tile, rad);
+    ctx.fillStyle = '#0a0812';
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  squircle(ctx, off, off, tile, rad);
+  ctx.clip();
+  // Dark glass: near-black violet with a glow where the disc catches light.
+  let g = ctx.createLinearGradient(0, off, 0, off + tile);
+  g.addColorStop(0, '#1b1630'); g.addColorStop(0.55, '#0d0a18'); g.addColorStop(1, '#07060d');
+  ctx.fillStyle = g; ctx.fillRect(off, off, tile, tile);
+  g = ctx.createRadialGradient(off + tile * 0.32, off + tile * 0.28, 0, off + tile * 0.32, off + tile * 0.28, tile * 0.75);
+  g.addColorStop(0, 'rgba(150,110,255,0.42)'); g.addColorStop(0.5, 'rgba(90,60,200,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(off, off, tile, tile);
+  g = ctx.createRadialGradient(off + tile * 0.8, off + tile * 0.9, 0, off + tile * 0.8, off + tile * 0.9, tile * 0.6);
+  g.addColorStop(0, 'rgba(60,200,255,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(off, off, tile, tile);
+
+  ctx.save();
+  ctx.translate(size / 2, size / 2);
+  ctx.rotate(-0.18);
+  shattered(ctx, tile * (full ? 0.27 : tiny ? 0.37 : 0.33), tiny);
+  ctx.restore();
+
+  if (!full) {
+    // Glass: a soft sheen across the top half and a lit inner edge.
+    ctx.globalCompositeOperation = 'screen';
+    g = ctx.createLinearGradient(0, off, 0, off + tile * 0.55);
+    g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(size / 2, off - tile * 0.12, tile * 0.78, tile * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
+    const lw = Math.max(1, tile * 0.006);
+    squircle(ctx, off + lw / 2, off + lw / 2, tile - lw, rad - lw / 2);
+    g = ctx.createLinearGradient(0, off, 0, off + tile);
+    g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.35, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(255,255,255,0.05)');
+    ctx.strokeStyle = g; ctx.lineWidth = lw; ctx.stroke();
+  } else {
+    ctx.restore();
+  }
+  return c;
+}
+window.render = (size, mode) => draw(size, mode).toDataURL('image/png');
+document.body.append(draw(512, 'app'), draw(256, 'maskable'), draw(64, 'tiny'), draw(32, 'tiny'));
+</script>

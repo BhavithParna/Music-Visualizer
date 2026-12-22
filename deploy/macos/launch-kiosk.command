@@ -39,6 +39,30 @@ if [ "$WINDOWED" = "1" ]; then
   RUNNER=()
 fi
 
+# In a window, closing the window must quit the app. A Chromium app-mode process
+# on macOS stays alive with no windows, and because this script exec's into it,
+# LaunchServices still counts LyricRoom as running: clicking the icon again then
+# only "activates" a process with nothing to show, and the app looks like it will
+# not open. So leave a watcher behind that ends this process (same pid after the
+# exec) once the daemon has had no display connected for a few seconds.
+if [ "$WINDOWED" = "1" ]; then
+  APP_PID=$$
+  (
+    sleep 20
+    idle=0
+    while kill -0 "$APP_PID" 2>/dev/null; do
+      state="$(curl -fsS -m 2 "http://localhost:${PORT}/api/state" 2>/dev/null || true)"
+      case "$state" in
+        *'"clients": 0'*) idle=$((idle + 1)) ;;
+        *) idle=0 ;;
+      esac
+      if [ "$idle" -ge 4 ]; then kill "$APP_PID" 2>/dev/null; exit 0; fi
+      sleep 2
+    done
+  ) >/dev/null 2>&1 &
+  disown
+fi
+
 # ${arr[@]+...} because macOS ships bash 3.2, where expanding an empty array
 # under `set -u` is an "unbound variable" error -- which is the windowed case.
 exec ${RUNNER[@]+"${RUNNER[@]}"} "$CHROME" \

@@ -1,21 +1,15 @@
+/* Faces used by the canvas text rasteriser (loaded via document.fonts before the first measure). */
 @import '@fontsource/archivo-black/400.css';
-@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/inter/wght-italic.css';
+@import './type/faces.css';
 
 :root {
-  /* Overwritten per track from the album-art palette. */
-  --stage: #0b0b0c;
-  --ink: #f1efe8;
+  --ink: #f1ece2;
   --accent: #e8b86d;
-  --dim: rgba(241, 239, 232, 0.28);
-  --scrim: 0.44;
-  /* The art is a 64px canvas the compositor scales up to fill the screen
-   * (see #art below), so this radius gets multiplied right along with it --
-   * ~30-35x on a typical display. 4px was blurring the cover into a
-   * near-flat gradient with no shape left; this keeps it soft but present. */
-  --art-blur: 1px;
-
-  --hero-family: 'Archivo Black', 'Inter Display', 'Inter Variable', system-ui, sans-serif;
-  --body-family: 'Inter Variable', 'Inter Display', system-ui, sans-serif;
+  --dim: rgba(241, 236, 226, 0.5);
+  --hero-family: 'Archivo Black', 'Inter Variable', system-ui, sans-serif;
+  --body-family: 'Inter Variable', system-ui, sans-serif;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -23,196 +17,19 @@
 html, body {
   height: 100%;
   overflow: hidden;
-  background: var(--stage);
+  background: #0b0b0c;
   color: var(--ink);
   font-family: var(--body-family);
   cursor: none;
 }
 
-body { position: relative; }
-
-/* ---------------------------------------------------------------- stage --- */
-
-#stage { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--stage); }
-
-/*
- * The album art is drawn into a 64px canvas and blurred THERE, then scaled up
- * by the compositor. Blurring 4096 pixels of a 4K panel every frame would cost
- * millions of samples; blurring 64 costs nothing and looks identical once soft.
- */
-#art {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 64px;
-  height: 64px;
-  filter: blur(var(--art-blur)) saturate(1.5) contrast(1.08);
-  transform-origin: center;
-  will-change: transform;
-  opacity: 0;
-  transition: opacity 900ms ease;
-}
-#art.on { opacity: 1; }
-
-#stage::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--stage) 78%, transparent),
-    color-mix(in srgb, var(--stage) 92%, transparent));
-  opacity: var(--scrim);
-}
-
-#grain {
-  position: absolute;
-  inset: -50%;
-  background-image: var(--grain-src);
-  background-size: 180px 180px;
-  opacity: 0.055;
-  mix-blend-mode: overlay;
-  pointer-events: none;
-  will-change: transform;
-}
-
-#vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(120% 95% at 50% 45%, transparent 38%, rgba(0, 0, 0, 0.62) 100%);
-}
-
-/* ----------------------------------------------------------------- type --- */
-
-#type {
+/* The only visual surface. Lyrics, glow, backdrop, grain: all drawn here. */
+#gl {
   position: fixed;
   inset: 0;
-  /* A phrase that overshoots on entry is clipped, never scrolled. */
-  overflow: hidden;
-  z-index: 2;
-  pointer-events: none;
-}
-
-/*
- * One phrase fills the frame on its own.
- *
- * Every phrase is absolutely positioned and vertically centred inside #type, so
- * the one arriving never shoves the one still leaving. In normal flow the two
- * would share the column for the ~400 ms they overlap and the whole composition
- * would visibly jump on every cut.
- */
-.line {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.02em;
-  /* The margin lives here, not on #type: an absolutely positioned child is
-   * placed against the padding box, so padding up there would buy nothing. */
-  padding: 4vmin 5vmin;
-  transform-origin: 50% 50%;
-  will-change: transform, opacity, filter;
-}
-
-.row {
-  display: flex;
-  align-items: baseline;
-  gap: 0.22em;
-  width: 100%;
-  /* 1 keeps the line box tall enough to hold real descenders and ascenders;
-   * a compressed line-height paints glyphs outside their own box, which is
-   * invisible to getBoundingClientRect and defeats the fit-to-frame measure
-   * below. The negative margin on stacked rows buys back the tight leading
-   * without letting ink spill past the frame edge. */
-  line-height: 1;
-}
-.row[data-align='left']   { justify-content: flex-start; }
-.row[data-align='center'] { justify-content: center; }
-.row[data-align='right']  { justify-content: flex-end; }
-.row + .row { margin-top: -0.1em; }
-
-.word {
-  position: relative;
-  display: inline-block;
-  white-space: pre;
-  font-family: var(--hero-family);
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  transform-origin: 50% 60%;
-  will-change: transform, opacity;
-  /* The glyph itself is painted by .face; .word only carries layout + motion. */
-}
-
-.word[data-tier='support'],
-.word[data-tier='connective'] {
-  font-family: var(--body-family);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.face {
+  width: 100vw;
+  height: 100vh;
   display: block;
-  color: var(--ink);
-  will-change: opacity, filter;
-  /*
-   * The sweep below paints glyphs by clipping a background to the text, and a
-   * background only covers the element's own box. A descender hangs below that
-   * box, so g, y, p and j were painted off at the box edge and came out with a
-   * flat cut across the tail. The padding grows the paint box; the matching
-   * negative margin puts the layout box back exactly where it was, so nothing
-   * above or below moves.
-   */
-  padding: 0.2em 0 0.36em;
-  margin: -0.2em 0 -0.36em;
-}
-
-/* Karaoke sweep: the sung part is solid, the rest is held back. */
-.face.sweep {
-  background-image: linear-gradient(90deg, var(--ink) 0 var(--p), var(--dim) var(--p) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-/*
- * Echo trail. Copies sit behind the face at the same origin and replay the
- * same motion a few frames late, which is what reads as motion blur rather
- * than as a static drop shadow.
- */
-.echo {
-  position: absolute;
-  inset: 0;
-  color: var(--accent);
-  pointer-events: none;
-  will-change: transform, opacity;
-}
-.echo.outline {
-  color: transparent;
-  -webkit-text-stroke: 0.018em var(--accent);
-}
-
-/* Inverted hook word: a cream box wipes open, then dark type fades in. */
-.word[data-invert='1'] .box {
-  position: absolute;
-  inset: -0.06em -0.14em;
-  background: var(--ink);
-  transform-origin: left center;
-  will-change: transform;
-  z-index: 0;
-}
-.word[data-invert='1'] .face { position: relative; z-index: 1; color: var(--stage); }
-.word[data-invert='1'] .face.sweep { background-image: none; color: var(--stage); }
-
-.glyph {
-  display: inline-block;
-  font-family: 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI Emoji', sans-serif;
-  font-size: 0.52em;
-  vertical-align: 0.24em;
-  margin-left: 0.14em;
-  transform-origin: 50% 70%;
-  will-change: transform, opacity;
-  filter: saturate(0.82) contrast(1.05);
 }
 
 /* ----------------------------------------------------------------- card --- */
@@ -222,28 +39,82 @@ body { position: relative; }
   inset: 0;
   z-index: 2;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  gap: 2.2vmin;
-  text-align: center;
-  padding: 6vmin;
+  gap: 6vmin;
+  padding: 8vmin 9vmin;
   opacity: 0;
-  transition: opacity 700ms ease;
+  transition: opacity 900ms ease;
+  contain: layout paint;
+  color: var(--ink);
 }
 #card.on { opacity: 1; }
 #card[hidden] { display: none; }
 #card .cover {
-  width: min(34vmin, 42vh);
+  flex: none;
+  width: min(40vmin, 46vh);
   aspect-ratio: 1;
-  border-radius: 1.6vmin;
+  border-radius: 0.6vmin;
   object-fit: cover;
-  box-shadow: 0 3vmin 8vmin rgba(0, 0, 0, 0.6);
+  /* A halo in the grade's glow, then a deep contact shadow: the cover is lit, not pasted on. */
+  box-shadow: 0 0 9vmin 1vmin var(--halo, rgba(255, 190, 120, 0.25)), 0 3vmin 7vmin var(--shade, rgba(0, 0, 0, 0.6));
   background: #1a1815;
 }
-#card .ct { font-family: var(--hero-family); font-size: 5.4vmin; letter-spacing: -0.03em; line-height: 1.02; }
-#card .ca { font-size: 2.4vmin; color: var(--accent); letter-spacing: 0.04em; font-weight: 600; }
-#card .cn { font-size: 1.6vmin; color: var(--dim); letter-spacing: 0.18em; text-transform: uppercase; }
+#card .meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 52vw;
+  text-align: left;
+}
+#card .cn {
+  font-family: var(--small-family, var(--body-family));
+  font-weight: var(--small-weight, 600);
+  font-size: 1.5vmin;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+#card hr {
+  width: 7vmin;
+  height: 0.32vmin;
+  border: 0;
+  margin: 2.2vmin 0 2.6vmin;
+  background: var(--accent);
+}
+#card .ct {
+  font-family: var(--hero-family);
+  font-weight: var(--hero-weight, 400);
+  font-style: var(--hero-style, normal);
+  letter-spacing: var(--hero-tracking, -0.03em);
+  text-transform: var(--hero-case, none);
+  font-size: var(--ct-size, 7vmin);
+  line-height: 0.98;
+  text-wrap: balance;
+  text-shadow: 0 0.4vmin 3vmin var(--shade, rgba(0, 0, 0, 0.5));
+}
+#card .ca {
+  margin-top: 2.4vmin;
+  font-family: var(--sup-family, var(--body-family));
+  font-weight: var(--sup-weight, 700);
+  font-style: var(--sup-style, normal);
+  letter-spacing: max(0.02em, var(--sup-tracking, 0.02em));
+  text-transform: var(--sup-case, none);
+  font-size: 2.6vmin;
+  color: var(--accent);
+}
+/* The display serifs carry an artist name better in their own face, larger. */
+#card[data-family='serif'] .ca,
+#card[data-family='italic'] .ca { font-size: 3.4vmin; letter-spacing: 0; }
+#card[data-family='poster'] .ct { line-height: 0.92; }
+body[data-orient='portrait'] #card { flex-direction: column; text-align: center; }
+@media (max-aspect-ratio: 1/1) {
+  #card { flex-direction: column; gap: 5vmin; }
+  #card .meta { align-items: center; text-align: center; max-width: 86vw; }
+}
+body[data-orient='portrait'] #card .meta { align-items: center; text-align: center; max-width: 86vw; }
+body.nogl #card { opacity: 1; }
 
 /* ------------------------------------------------------------ controls --- */
 
@@ -259,17 +130,17 @@ body { position: relative; }
   justify-content: center;
   border: none;
   border-radius: 50%;
-  background: rgba(20, 19, 17, 0.5);
+  /* No backdrop-filter: it would re-blur the moving canvas every frame. */
+  background: rgba(20, 19, 17, 0.55);
   color: var(--ink);
-  opacity: 0.32;
+  opacity: 0.28;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   transition: opacity 200ms ease, background 200ms ease, transform 150ms ease;
 }
 #fsToggle:hover,
 #fsToggle:focus-visible {
   opacity: 1;
-  background: rgba(20, 19, 17, 0.78);
+  background: rgba(20, 19, 17, 0.85);
 }
 #fsToggle:active { transform: scale(0.92); }
 
@@ -282,17 +153,15 @@ body { position: relative; }
   z-index: 9;
   margin: 12px;
   padding: 10px 13px;
+  width: 62ch;
+  height: calc(9 * 1.55em + 20px);
+  overflow: hidden;
+  contain: strict;
   border-radius: 9px;
-  background: rgba(0, 0, 0, 0.72);
+  background: rgba(0, 0, 0, 0.78);
   color: #cfcabd;
   font: 12px/1.55 ui-monospace, "JetBrains Mono", "SF Mono", monospace;
   white-space: pre;
   pointer-events: none;
-  backdrop-filter: blur(8px);
 }
 #overlay[hidden] { display: none; }
-#overlay b { color: #e8b86d; font-weight: 600; }
-
-@media (prefers-reduced-motion: reduce) {
-  #art, #grain { transition: none; }
-}

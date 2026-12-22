@@ -1,11 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { NowPlaying, PlaybackStatus } from '@lyricroom/shared';
-import { makeAnchor, needsReanchor } from '../clock.js';
+import { makeAnchor, monoNow, needsReanchor } from '../clock.js';
 import { POSITION_POLL_MS } from '../config.js';
 import { trackKeyFor, type PlayerAdapter, type PlayerState } from './types.js';
 
 const execFileP = promisify(execFile);
+
+/** Smallest disagreement worth re-anchoring over, before adding timing uncertainty. */
+const DRIFT_FLOOR_MS = 150;
 
 export interface MacRow {
   player: 'Spotify' | 'Music';
@@ -240,10 +243,25 @@ export class MacAdapter implements PlayerAdapter {
   private async pollOnce(): Promise<void> {
     if (this.stopped) return;
     let rows: MacRow[] = [];
+    // `player position` is read somewhere between process launch and exit, and we
+    // cannot see where. Stamping at the end (the old behaviour) makes every
+    // sample late by the whole call; stamping at the start makes it early by the
+    // tail. The midpoint bounds the error at half the call duration either way
+    // and is unbiased if the read lands uniformly inside it.
+    const t0 = monoNow();
+    let sampledAt = t0;
+    let uncertaintyMs = 0;
     try {
       const { stdout } = await execFileP('osascript', ['-e', SCRIPT], { timeout: 5000 });
+      const t1 = monoNow();
+      sampledAt = (t0 + t1) / 2;
+      uncertaintyMs = (t1 - t0) / 2;
       for (const line of stdout.split('\n')) {
         if (line.startsWith('ERROR\t')) this.reportError(line);
+        else if (line.trim() && parseRow(line) === null) {
+          // Output we cannot read leaves the display blank with nothing in the log.
+          this.reportError(`ERROR\tosascript\tunparsable\t${line.slice(0, 120)}`);
+        }
       }
       rows = stdout
         .split('\n')
@@ -257,10 +275,10 @@ export class MacAdapter implements PlayerAdapter {
       this.reportError(`ERROR\tosascript\t${e.killed ? 'timeout' : String(e.code)}\t${why}`);
       rows = [];
     }
-    this.recompute(rows);
+    this.recompute(rows, sampledAt, uncertaintyMs);
   }
 
-  private recompute(rows: MacRow[]): void {
+  private recompute(rows: MacRow[], sampledAt: number, uncertaintyMs: number): void {
     const row = pickActive(rows);
     if (!row) {
       this.activePlayer = null;
@@ -275,10 +293,19 @@ export class MacAdapter implements PlayerAdapter {
     const prev = this.state;
     const trackChanged = prev.track?.trackKey !== track?.trackKey;
     const statusChanged = prev.anchor.status !== row.status;
-    const drifted = needsReanchor(prev.anchor, row.positionMs);
+    // Re-anchoring is cheap now that the renderer slews small corrections, so
+    // the floor is low enough to track real player drift (350ms of standing
+    // lyric error is audible). It rises with the measured timing uncertainty so
+    // a slow osascript call does not turn its own jitter into constant re-anchors.
+    const drifted = needsReanchor(
+      prev.anchor,
+      row.positionMs,
+      sampledAt,
+      DRIFT_FLOOR_MS + uncertaintyMs,
+    );
 
     if (trackChanged || statusChanged || drifted) {
-      this.state = { track, anchor: makeAnchor(row.positionMs, row.status, 1) };
+      this.state = { track, anchor: makeAnchor(row.positionMs, row.status, 1, sampledAt) };
       this.emit();
     } else if (track) {
       // Keep metadata fresh (art can arrive late) without disturbing the anchor.

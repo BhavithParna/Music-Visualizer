@@ -3,6 +3,7 @@ import { PORT } from './config.js';
 import { makeAnchor } from './clock.js';
 import { MprisAdapter } from './players/mpris.js';
 import { MacAdapter } from './players/macos.js';
+import { WindowsAdapter } from './players/windows.js';
 import type { PlayerAdapter, PlayerState } from './players/types.js';
 import { resolveLyrics, PROVIDERS } from './lyrics/resolver.js';
 import { getOffset, nudgeOffset, flush as flushOffsets } from './lyrics/offsets.js';
@@ -25,9 +26,14 @@ interface TrackContext {
 
 class Daemon {
   // The only platform-specific line in the daemon: MPRIS on Linux, AppleScript
-  // on macOS. Both produce the same PlayerState, so nothing downstream knows.
+  // on macOS, media sessions on Windows. All three produce the same
+  // PlayerState, so nothing downstream knows.
   private player: PlayerAdapter =
-    process.platform === 'darwin' ? new MacAdapter() : new MprisAdapter();
+    process.platform === 'darwin'
+      ? new MacAdapter()
+      : process.platform === 'win32'
+        ? new WindowsAdapter()
+        : new MprisAdapter();
   private hub!: Hub;
   private ctx: TrackContext | null = null;
   private state: PlayerState = { track: null, anchor: makeAnchor(0, 'stopped') };

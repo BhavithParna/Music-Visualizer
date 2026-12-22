@@ -41,8 +41,11 @@ rsync -a --delete \
 chmod +x "${RUNTIME}/deploy/macos/open-app.command" "${RUNTIME}/deploy/macos/launch-kiosk.command"
 
 mkdir -p "$HOME/Applications"
-rm -rf "$DEST"
-cp -R "${REPO}/deploy/macos/LyricRoom.app" "$DEST"
+# Updated in place, not removed and re-copied: a Dock tile is a bookmark to the
+# bundle, and deleting the bundle on every reinstall can leave a dead tile.
+mkdir -p "$DEST"
+rsync -a --delete "${REPO}/deploy/macos/LyricRoom.app/" "${DEST}/"
+touch "$DEST"
 sed -i '' "s#@REPO@#${RUNTIME}#g" "${DEST}/Contents/MacOS/LyricRoom"
 chmod +x "${DEST}/Contents/MacOS/LyricRoom"
 

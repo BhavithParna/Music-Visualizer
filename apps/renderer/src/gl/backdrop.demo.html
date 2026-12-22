@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Backdrop demo</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+      canvas#gl { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+      #hud {
+        position: fixed; left: 12px; bottom: 12px; font: 11px/1.4 ui-monospace, Menlo, monospace;
+        color: #ddd; background: rgba(0, 0, 0, 0.55); padding: 8px 10px; border-radius: 6px;
+        display: flex; gap: 10px; align-items: center; pointer-events: none;
+      }
+      #hud canvas { width: 56px; height: 56px; border-radius: 3px; }
+      #sw { display: flex; gap: 3px; }
+      #sw div { width: 16px; height: 16px; border-radius: 2px; }
+      body.clean #hud { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <div id="hud"><canvas id="cover" width="56" height="56"></canvas><div><div id="sw"></div><pre id="stats" style="margin:4px 0 0"></pre></div></div>
+    <script type="module" src="./backdrop.demo.ts"></script>
+  </body>
+</html>

@@ -1,5 +1,14 @@
 import { NET_TIMEOUT_MS, USER_AGENT } from '../config.js';
 
+const logged = new Set<string>();
+
+/** Log a failure once per distinct message, so a dead host is named without flooding the log every poll. */
+export function logOnce(message: string): void {
+  if (logged.has(message)) return;
+  logged.add(message);
+  console.error(`[lyricroom] ${message}`);
+}
+
 export class HttpError extends Error {
   constructor(readonly status: number, url: string) {
     super(`HTTP ${status} for ${url}`);

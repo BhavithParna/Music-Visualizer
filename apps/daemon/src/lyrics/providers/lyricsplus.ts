@@ -1,6 +1,6 @@
 import type { LyricDoc, LyricLine, LyricWord } from '@lyricroom/shared';
 import { LYRICSPLUS_BASES } from '../../config.js';
-import { fetchJson, qs } from '../http.js';
+import { fetchJson, logOnce, qs } from '../http.js';
 import { queryVariants } from '../title.js';
 import { finalizeDoc } from '../normalize.js';
 import type { Provider, ProviderContext } from './types.js';
@@ -23,7 +23,7 @@ interface KpoeResponse {
 /** Remember which instance answered last so we do not re-pay for dead hosts. */
 let preferredBase = 0;
 
-function toLines(data: KpoeResponse, parts: string[] | undefined): LyricLine[] {
+export function toLines(data: KpoeResponse, parts: string[] | undefined): LyricLine[] {
   const out: LyricLine[] = [];
   for (const raw of data.lyrics ?? []) {
     const text = (raw.text ?? '').replace(/\s+/g, ' ').trim();
@@ -76,8 +76,11 @@ export const lyricsPlusProvider: Provider = {
         let data: KpoeResponse;
         try {
           data = await fetchJson<KpoeResponse>(`${base}/v2/lyrics/get?${query}`);
-        } catch {
-          continue; // instance down or rate limited: try the next one
+        } catch (err) {
+          // Instance down or rate limited: try the next one, but say so, since
+          // every instance failing looks exactly like a song with no lyrics.
+          logOnce(`lyricsplus ${base}: ${err instanceof Error ? err.message : String(err)}`);
+          continue;
         }
         // The instance answered, so it is healthy even if this title missed.
         preferredBase = idx;
@@ -95,6 +98,8 @@ export const lyricsPlusProvider: Provider = {
           lines,
           confidence: isWord ? 0.93 : 0.7,
           wordsInterpolated: !isWord,
+          // KPoe syllabus entries are syllables; a trailing space marks a word end.
+          syllableTimed: true,
         });
       }
     }

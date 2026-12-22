@@ -42,6 +42,13 @@ export const POSITION_POLL_MS = 1000;
 /** Word-level results are effectively immutable; line-level may improve when a server comes back. */
 export const TTL_WORD_MS = Number.POSITIVE_INFINITY;
 export const TTL_LINE_MS = 24 * 60 * 60 * 1000;
-export const TTL_MISS_MS = 60 * 60 * 1000;
+/**
+ * Short on purpose. A miss is far more often a provider that timed out or an
+ * instance that was down for a minute than a song nobody has transcribed, and
+ * a cached miss is a blank screen: an hour of it for a chart single is the
+ * worst outcome the cache can produce. Two minutes still stops a skip-back from
+ * re-running the whole cascade.
+ */
+export const TTL_MISS_MS = 2 * 60 * 1000;
 
 export const NET_TIMEOUT_MS = 8000;

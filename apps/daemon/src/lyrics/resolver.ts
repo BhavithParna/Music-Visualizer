@@ -1,4 +1,5 @@
 import type { LyricDoc, NowPlaying } from '@lyricroom/shared';
+import { logOnce } from './http.js';
 import { readCache, writeCache, forget } from './cache.js';
 import { plausibleForDuration } from './normalize.js';
 import { sidecarProvider } from './providers/sidecar.js';
@@ -48,7 +49,9 @@ export async function resolveLyrics(
     let doc: LyricDoc | null = null;
     try {
       doc = await provider.resolve({ track, ...(opts.skip ? { skip: opts.skip } : {}) });
-    } catch {
+    } catch (err) {
+      // Without this a failing provider is indistinguishable from "no lyrics exist".
+      logOnce(`lyrics provider ${provider.name} failed: ${err instanceof Error ? err.message : String(err)}`);
       opts.onProgress?.(provider.name, 'error');
       continue;
     }

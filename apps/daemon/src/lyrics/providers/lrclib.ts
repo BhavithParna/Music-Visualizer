@@ -1,6 +1,6 @@
 import type { LyricDoc } from '@lyricroom/shared';
 import { LRCLIB_BASE } from '../../config.js';
-import { fetchJson, qs } from '../http.js';
+import { fetchJson, HttpError, logOnce, qs } from '../http.js';
 import { finalizeDoc } from '../normalize.js';
 import { parseLrc } from '../parse/lrc.js';
 import { primaryArtist, simplifyTitle as simplify } from '../title.js';
@@ -84,8 +84,11 @@ export const lrclibProvider: Provider = {
         const rec = await fetchJson<LrclibRecord>(`${LRCLIB_BASE}/api/get?${qs(params)}`);
         const doc = build(rec, track);
         if (doc) return doc;
-      } catch {
-        /* 404 is the normal miss here */
+      } catch (err) {
+        // 404 is the normal miss here; anything else is worth one line.
+        if (!(err instanceof HttpError && err.status === 404)) {
+          logOnce(`lrclib: ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
     }
 
@@ -101,8 +104,8 @@ export const lrclibProvider: Provider = {
         const doc = build(r, track);
         if (doc) return doc;
       }
-    } catch {
-      /* search unavailable */
+    } catch (err) {
+      logOnce(`lrclib search: ${err instanceof Error ? err.message : String(err)}`);
     }
     return null;
   },

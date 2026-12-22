@@ -38,10 +38,23 @@ export interface PlaybackAnchor {
   status: PlaybackStatus;
 }
 
+/** One timed piece of a word, for providers that time syllables individually. */
+export interface LyricSyllable {
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
 export interface LyricWord {
   text: string;
   startMs: number;
   endMs: number;
+  /**
+   * Present only when this word was assembled from several separately timed
+   * syllables ("Cren" + "shaw"). `startMs`/`endMs` span all of them; these let
+   * the renderer sweep the highlight at the sung pace inside the word.
+   */
+  syllables?: LyricSyllable[];
   /** True when this token is only whitespace/punctuation glue, never highlighted alone. */
   glue?: boolean;
 }

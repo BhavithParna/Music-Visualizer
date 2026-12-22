@@ -27,6 +27,9 @@ const EXT_BY_TYPE: Record<string, string> = {
 export async function cacheArt(url: string): Promise<string | null> {
   if (!url) return null;
   if (url.startsWith('file://')) return null;
+  // Already ours: the Windows adapter saves the session thumbnail straight
+  // into ART_DIR, because Windows hands over image bytes, not a URL.
+  if (url.startsWith('/art/')) return url.slice('/art/'.length);
   const id = artIdFor(url);
   const existing = inflight.get(id);
   if (existing) return existing;

@@ -37,11 +37,50 @@ export function distributeWords(text: string, startMs: number, endMs: number): L
   return words;
 }
 
+/** Scripts written without spaces: a "syllable" there is a character, and joining them would swallow the line. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+
+/**
+ * Syllable-timed sources (Apple TTML, LyricsPlus) emit "Cren" + "shaw" as two
+ * tokens. Whitespace is the only word boundary they carry: a token whose text
+ * ends in a space, or one that begins with a space, closes the word. Whitespace-only
+ * tokens fold into the word before them, like untimed glue does.
+ *
+ * Runs before timing repair so the merged word is repaired as one unit.
+ */
+export function mergeSyllables(tokens: LyricWord[]): LyricWord[] {
+  const out: LyricWord[] = [];
+  /** True while the last word may still take a following syllable. */
+  let open = false;
+  for (const tok of tokens) {
+    if (/^\s+$/.test(tok.text)) {
+      const prev = out[out.length - 1];
+      if (prev) prev.text += tok.text;
+      open = false;
+      continue;
+    }
+    const prev = out[out.length - 1];
+    const joins =
+      open && prev && !/^\s/.test(tok.text) &&
+      !UNSPACED.test(prev.text.slice(-1)) && !UNSPACED.test(tok.text.charAt(0));
+    if (joins) {
+      prev.syllables ??= [{ text: prev.text, startMs: prev.startMs, endMs: prev.endMs }];
+      prev.syllables.push({ text: tok.text, startMs: tok.startMs, endMs: tok.endMs });
+      prev.text += tok.text;
+      prev.endMs = Math.max(prev.endMs, tok.endMs);
+    } else {
+      out.push({ ...tok });
+    }
+    open = !/\s$/.test(tok.text);
+  }
+  return out;
+}
+
 /**
  * Fold untimed glue tokens into their neighbours and guarantee monotonic,
  * non-overlapping word timings inside a line.
  */
-function repairWords(line: LyricLine): LyricWord[] {
+function repairWords(line: LyricLine, syllableTimed: boolean): LyricWord[] {
   const raw = line.words.filter((w) => w.text.length > 0);
   if (raw.length === 0) return [];
 
@@ -56,6 +95,16 @@ function repairWords(line: LyricLine): LyricWord[] {
     merged.push({ ...w });
   }
   if (merged.length === 0) return [];
+
+  // Only for sources known to time syllables. A word-timed source whose tokens
+  // carry no spaces ("Hello","world") looks identical, so unless the line is a
+  // single word, a line with no whitespace in its tokens is left as it came.
+  const tokensHaveSpace = merged.some((w) => /\s/.test(w.text));
+  if (syllableTimed && (tokensHaveSpace || !/\s/.test(line.text))) {
+    const whole = mergeSyllables(merged);
+    merged.length = 0;
+    merged.push(...whole);
+  }
 
   // Any leading placeholder inherits the first real timing.
   let cursor = line.startMs;
@@ -72,7 +121,18 @@ function repairWords(line: LyricLine): LyricWord[] {
   }
   const tail = merged[merged.length - 1]!;
   if (tail.endMs < line.endMs) tail.endMs = line.endMs;
+  for (const w of merged) if (w.syllables) clampSyllables(w);
   return merged;
+}
+
+/** Keep syllables inside their word and in order, so a sweep can never run backwards. */
+function clampSyllables(w: LyricWord): void {
+  let cursor = w.startMs;
+  for (const s of w.syllables ?? []) {
+    s.startMs = Math.min(Math.max(s.startMs, cursor), w.endMs);
+    s.endMs = Math.min(Math.max(s.endMs, s.startMs), w.endMs);
+    cursor = s.startMs;
+  }
 }
 
 export interface FinalizeInput {
@@ -83,6 +143,8 @@ export interface FinalizeInput {
   lines: LyricLine[];
   confidence: number;
   wordsInterpolated?: boolean;
+  /** The source times syllables separately, so tokens without a space between them are one word. */
+  syllableTimed?: boolean;
 }
 
 /**
@@ -111,7 +173,7 @@ export function finalizeDoc(input: FinalizeInput): LyricDoc {
       }
     }
 
-    const repaired = repairWords(line);
+    const repaired = repairWords(line, input.syllableTimed ?? false);
     if (repaired.length && repaired.some((w) => w.endMs > w.startMs)) {
       line.words = repaired;
     } else {

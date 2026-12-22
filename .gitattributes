@@ -1,0 +1,3 @@
+# Windows batch files misbehave with LF line endings; keep these as written.
+*.cmd -text
+*.ico binary
